@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tracker">
+<title>Tracker</title>
+<style>
+:root{color-scheme:light dark;--bg:#f5f5f3;--card:#fff;--tx:#1b1b1b;--mu:#666;--ln:#ddd;--ac:#0f6e56}
+@media(prefers-color-scheme:dark){:root{--bg:#141414;--card:#1f1f1f;--tx:#eee;--mu:#aaa;--ln:#383838;--ac:#5dcaa5}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:520px;padding:20px 16px 48px;background:var(--bg);color:var(--tx);font:16px/1.45 -apple-system,system-ui,sans-serif}
+h2{font-size:17px;margin:0 0 10px}
+section{background:var(--card);border-radius:12px;padding:16px;margin-top:14px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+label,.mu{font-size:13px;color:var(--mu)}
+input,textarea{width:100%;font-size:16px;padding:10px;border:1px solid var(--ln);border-radius:8px;background:var(--bg);color:var(--tx)}
+button{font-size:15px;min-height:44px;padding:8px 12px;border:1px solid var(--ln);border-radius:8px;background:var(--card);color:var(--tx)}
+a{color:var(--ac)}
+.q{display:flex;flex-wrap:wrap;gap:8px}
+.big{font-size:22px;font-weight:600}
+.bar{height:6px;background:var(--ln);border-radius:3px;overflow:hidden;margin-top:6px}
+.bar div{height:6px;background:var(--ac)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--ln)}
+.ex{margin-bottom:16px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.top label{font-size:15px;color:var(--tx)}
+.top a{font-size:14px;padding:10px 0 10px 10px;white-space:nowrap}
+details{border-bottom:1px solid var(--ln)}
+summary{padding:12px 0;font-weight:600;cursor:pointer}
+details ul,details ol{margin:0 0 12px;padding-left:22px}
+details li{margin-bottom:4px}
+</style>
+</head>
+<body>
+<label for="day">Day</label>
+<input type="date" id="day">
+<section><div class="g" id="totals"></div></section>
+<section><h2>Add food and water</h2><p class="mu" id="dinner"></p><div class="q" id="quick"></div></section>
+<section><h2>Add something else</h2>
+<div class="g">
+<div><label for="ck">Calories</label><input id="ck" type="number" inputmode="numeric" min="0"></div>
+<div><label for="cp">Protein (g)</label><input id="cp" type="number" inputmode="decimal" min="0"></div>
+</div>
+<p><button id="add">Add food</button></p>
+</section>
+<section><h2>Logged today</h2><div id="items"></div></section>
+<section><h2 id="gt"></h2><p class="mu" id="gn"></p><div id="gym"></div></section>
+<section><h2>How to make the meals</h2><div id="recipes"></div></section>
+<section><h2>Weight and steps</h2>
+<div class="g">
+<div><label for="w">Weight (kg)</label><input id="w" type="number" inputmode="decimal" step="0.1" min="0"></div>
+<div><label for="s">Steps</label><input id="s" type="number" inputmode="numeric" min="0"></div>
+</div>
+<p id="avg" class="mu"></p>
+</section>
+<section><h2>Backup</h2>
+<textarea id="box" rows="3" aria-label="Backup text"></textarea>
+<p class="q"><button id="exp">Show backup</button><button id="imp">Restore</button></p>
+<p class="mu" id="msg" aria-live="polite"></p>
+</section>
+<script>
+const KEY="cut-tracker-v1",T={k:1950,p:140,l:2,s:10000};
+const foods=[["Water 250 ml",0,0,0.25],["Water 500 ml",0,0,0.5],["Tuna wrap",410,38,0],["Chicken wrap",495,52,0],["Milk and banana",215,10,0.25],["Apple and peanuts",225,6,0],["Chicken rice bowl",595,52,0],["Peri-peri fish",535,48,0],["Yoghurt oat bowl",455,32,0],["Yoghurt 200 g",110,20,0],["Meal out",900,40,0]];
+const E="https://www.puregym.com/exercises/",B="https://www.puregym.com/blog/how-to-use-gym-equipment/",TM="Incline treadmill walk";
+const links={
+"Seated chest press":E+"chest/bench-press/seated-chest-press/",
+"Chest fly machine":E+"chest/chest-fly/machine-fly/",
+"Cable fly":E+"chest/chest-fly/cable-flyes/",
+"Cable lateral raise":E+"arms-and-shoulders/lateral-raises/cable-lateral-raise/",
+"Tricep pushdown":E+"arms-and-shoulders/tricep-extension/tricep-pushdowns/",
+"Hanging knee raise":E+"abs/hanging-knee-raises/",
+"Crunch":E+"abs/crunches/",
+"Lat pulldown":E+"back/lat-exercises/lat-pulldown/",
+"Close-grip pulldown":E+"back/lat-exercises/close-grip-lat-pulldown/",
+"Seated cable row":E+"back/rows/seated-cable-row/",
+"Face pull":E+"arms-and-shoulders/rear-delt-exercises/face-pulls/",
+"Hammer curl":E+"arms-and-shoulders/bicep-curl/hammer-curls/",
+"Shoulder press machine":B,"Leg press":B,[TM]:B};
+const plan={
+6:["Chest, triceps, abs",[["Seated chest press","8–12"],["Chest fly machine","10–15"],["Cable lateral raise","12–15"],["Tricep pushdown","10–15"],["Hanging knee raise","8–15"]]],
+0:["Back, biceps",[["Lat pulldown","8–12"],["Seated cable row","8–12"],["Face pull","12–15"],["Hammer curl","10–12"]]],
+2:["Chest, shoulders, abs",[["Shoulder press machine","8–12"],["Seated chest press","8–12"],["Cable fly","10–15"],["Cable lateral raise","12–15"],["Crunch","10–15"]]],
+3:["Back, arms, legs",[["Close-grip pulldown","8–12"],["Seated cable row","8–12"],["Hammer curl","10–12"],["Tricep pushdown","10–15"],["Leg press","10–12"]]]};
+const recipes=[
+["Chicken rice bowl",["360 g raw chicken breast (half is for tomorrow's wrap)","75 g dry rice","1 tsp oil","10 g fajita seasoning","1 pepper or a handful of frozen peppers, and half an onion","50 g passata","30 g 0% yoghurt"],["Boil the rice for about 12 minutes, then drain.","Slice the chicken and coat it in the seasoning.","Fry it in the oil for 6–8 minutes, until there is no pink inside.","Take out half the chicken. Cool it and put it in the fridge within 1–2 hours.","Add the peppers and onion to the pan for 4 minutes, then the passata for 2.","Serve on the rice with the yoghurt on top."]],
+["Peri-peri fish",["200 g frozen white fish","300 g potatoes","100 g frozen peas","1 tsp oil","Peri-peri, or paprika and garlic","Dip: 30 g 0% yoghurt, 1 tsp light mayo, lemon"],["Cut the potatoes into wedges and microwave for 5 minutes.","Toss them in the oil and half the seasoning.","Air fry or oven bake at 200°C for about 20 minutes.","Season the fish and add it from frozen for the last 12–15 minutes, or follow the packet. It should flake easily and be hot all the way through.","Microwave the peas for 3 minutes.","Mix the dip and serve."]],
+["Chicken wrap",["1 large wholemeal wrap","130 g cooked chicken from last night","20 g light cheddar","1 tbsp light mayo","Lettuce, tomato, cucumber"],["Spread the mayo on the wrap.","Add the chicken, cheese and salad.","Fold in the sides and roll it tightly.","Optional: toast it in a dry pan for 1 minute each side."]],
+["Tuna wrap",["1 large wholemeal wrap","1 tin of tuna, drained","20 g light cheddar","1 tbsp light mayo","Lettuce, tomato, cucumber"],["Mix the tuna and mayo with pepper or hot sauce.","Spoon it on the wrap with the cheese and salad.","Fold in the sides and roll it tightly."]],
+["Yoghurt oat bowl",["250 g 0% Greek yoghurt","60 g oats","1 banana"],["Stir the oats into the yoghurt.","Leave for 5 minutes to soften.","Slice the banana on top. Cinnamon is good too."]],
+["Snacks",["After the gym: 250 ml semi-skimmed milk and a banana","Work break: an apple and 25 g unsalted peanuts"],["Weigh the peanuts once so you know what 25 g looks like."]]];
+const $=i=>document.getElementById(i);
+const pad=n=>String(n).padStart(2,"0");
+const iso=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+const at=k=>new Date(k+"T12:00:00");
+const shift=(k,n)=>{const d=at(k);d.setDate(d.getDate()+n);return iso(d)};
+const el=(t,x,c)=>{const e=document.createElement(t);if(x)e.textContent=x;if(c)e.className=c;return e};
+let D={};
+try{D=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+let day=iso(new Date());
+const blank=()=>({items:[],w:"",s:"",g:{}});
+const view=()=>D[day]||blank();
+const edit=()=>D[day]||(D[day]=blank());
+function save(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){$("msg").textContent="Could not save on this device. Use the backup."}}
+function add(item){edit().items.push(item);save();draw()}
+foods.forEach(f=>{const b=el("button",f[1]?f[0]+" · "+f[1]:f[0]);b.onclick=()=>add(f);$("quick").append(b)});
+recipes.forEach(r=>{
+  const d=el("details"),u=el("ul"),o=el("ol");d.dataset.name=r[0];
+  r[1].forEach(x=>u.append(el("li",x)));r[2].forEach(x=>o.append(el("li",x)));
+  d.append(el("summary",r[0]),u,o);$("recipes").append(d)});
+function draw(){
+  const o=view(),sum=i=>o.items.reduce((t,x)=>t+(+x[i]||0),0);
+  const box=$("totals");box.textContent="";
+  [["Calories",sum(1),T.k,0,""],["Protein",sum(2),T.p,0," g"],["Fluids",sum(3),T.l,2," L"],["Steps",+o.s||0,T.s,0,""]].forEach(r=>{
+    const c=el("div"),b=el("div","","bar"),f=el("div");
+    f.style.width=Math.min(100,r[1]/r[2]*100)+"%";b.append(f);
+    c.append(el("div",r[0],"mu"),el("div",r[1].toLocaleString("en-GB",{maximumFractionDigits:r[3]})+r[4],"big"),el("div","of "+r[2].toLocaleString("en-GB")+r[4],"mu"),b);
+    box.append(c)});
+  const list=$("items");list.textContent="";
+  if(!o.items.length)list.append(el("p","Nothing logged yet.","mu"));
+  o.items.forEach((x,i)=>{
+    const r=el("div","","row"),b=el("button","Remove");
+    b.onclick=()=>{edit().items.splice(i,1);save();draw()};
+    r.append(el("span",x[1]?x[0]+" · "+x[1]+" kcal":x[0]),b);list.append(r)});
+  const mean=(from,to)=>{const a=[];for(let i=from;i<to;i++){const v=D[shift(day,-i)];if(v&&+v.w)a.push(+v.w)}return a.length?a.reduce((x,y)=>x+y,0)/a.length:null};
+  const a=mean(0,7),b=mean(7,14);
+  $("avg").textContent=a===null?"Log your weight to see a 7-day average.":"7-day average: "+a.toFixed(1)+" kg"+(b===null?"":" ("+(a-b>0?"+":"")+(a-b).toFixed(1)+" kg on the week before)");
+}
+function last(name){
+  const k=Object.keys(D).filter(x=>x<day&&D[x].g&&D[x].g[name]).sort().pop();
+  return k?D[k].g[name]:""}
+function exercise(name,target,hint,i){
+  const o=view(),q=last(name),d=el("div","","ex"),t=el("div","","top"),l=el("label",name),a=el("a","How to"),f=el("input");
+  f.id="x"+i;l.htmlFor=f.id;a.href=links[name];a.target="_blank";a.rel="noopener";a.setAttribute("aria-label","How to do: "+name);
+  f.placeholder=hint;f.value=(o.g&&o.g[name])||"";
+  f.oninput=()=>{const e=edit();e.g=e.g||{};e.g[name]=f.value;save()};
+  t.append(l,a);d.append(t,el("p",target+(q?" · Last time: "+q:""),"mu"),f);
+  d.children[1].style.margin="0 0 6px";$("gym").append(d)}
+function load(){
+  $("day").value=day;
+  const o=view(),n=at(day).getDay(),p=plan[n];
+  const dish=n===6?"":[0,2,4].includes(n)?"Chicken rice bowl":"Peri-peri fish";
+  $("w").value=o.w;$("s").value=o.s;
+  $("dinner").textContent="Dinner today: "+(dish?dish.toLowerCase():"meal out");
+  document.querySelectorAll("#recipes details").forEach(d=>d.open=d.dataset.name===dish);
+  $("gt").textContent=p?"Gym: "+p[0]:"Rest day";
+  $("gn").textContent=p?"Warm up for 5 minutes. Rest about 90 seconds between sets and stop with 1–2 good reps left.":"Go for a longer walk today, about 45–60 minutes.";
+  $("gym").textContent="";
+  if(p){
+    p[1].forEach((x,i)=>exercise(x[0],"3 sets of "+x[1],"e.g. 30 kg x 10, 10, 9",i));
+    exercise(TM,"After weights: incline 15, 3–4 km/h, 20–30 minutes","e.g. 20 min, incline 15, 3.5 km/h",p[1].length)}
+  draw()}
+$("day").onchange=()=>{day=$("day").value||iso(new Date());load()};
+$("w").oninput=()=>{edit().w=$("w").value;save();draw()};
+$("s").oninput=()=>{edit().s=$("s").value;save();draw()};
+$("add").onclick=()=>{
+  const k=+$("ck").value,p=+$("cp").value||0;
+  if(!(k>0)){$("ck").focus();return}
+  add(["Other food",k,p,0]);$("ck").value="";$("cp").value=""};
+$("exp").onclick=()=>{$("box").value=JSON.stringify(D);$("box").select();$("msg").textContent="Copy this text into your notes."};
+$("imp").onclick=()=>{
+  try{
+    const n=JSON.parse($("box").value);
+    if(!n||typeof n!=="object"||Array.isArray(n))throw 0;
+    for(const k in n){if(!/^\d{4}-\d\d-\d\d$/.test(k)||!Array.isArray(n[k].items))throw 0}
+    D=n;save();load();$("msg").textContent="Restored.";
+  }catch(e){$("msg").textContent="That doesn't look like a backup."}};
+let opened=iso(new Date());
+document.addEventListener("visibilitychange",()=>{const t=iso(new Date());if(!document.hidden&&t!==opened){opened=day=t;load()}});
+load();
+</script>
+</body>
+</html>
